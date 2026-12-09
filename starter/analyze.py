@@ -1,3 +1,6 @@
+
+import json
+from pathlib import Path
 from dataclasses import dataclass
 
 
@@ -23,10 +26,38 @@ def load_dev_trace(path: str) -> list[dict]:
 
     Xem docs/GUIDE.md § CP1, docs/CONTRACTS.md § Tác vụ và trace.
     """
-    raise NotImplementedError("TODO T1: load_dev_trace")
+    # TODO T1: load_dev_trace
+    # Implementation
+
+    rows = []
+
+    with Path(path).open("r", encoding="utf-8") as file:
+        for line_number, line in enumerate(file, start=1):
+
+            if not line.strip():
+                continue
+
+            row = json.loads(line)
+
+            if not isinstance(row, dict):
+                raise ValueError(
+                    f"Invalid JSON object at line {line_number}"
+                )
+
+            if row.get("split") != "dev":
+                raise SplitError(
+                    f"Expected dev split at line {line_number}"
+                )
+
+            rows.append(row)
+
+    return rows
 
 
-def cluster_failures(rows: list[dict], min_size: int = 3) -> list[Cluster]:
+def cluster_failures(
+    rows: list[dict],
+    min_size: int = 3
+) -> list[Cluster]:
     """Nhận trace dev và kích thước cụm tối thiểu, trả các Cluster tất định.
 
     Cụm dùng khóa family:tag đầu tiên, chỉ gồm tác vụ trượt, tính task_id
@@ -38,4 +69,86 @@ def cluster_failures(rows: list[dict], min_size: int = 3) -> list[Cluster]:
 
     Xem docs/GUIDE.md § CP1, docs/CONTRACTS.md § Hàm học viên.
     """
-    raise NotImplementedError("TODO T1: cluster_failures")
+    # TODO T1: cluster_failures
+    # Implementation
+
+    if min_size < 1:
+        raise ValueError("min_size must be at least 1")
+
+    groups = {}
+
+    for row in rows:
+
+        if row.get("split") != "dev":
+            raise SplitError("Only dev traces are allowed")
+
+        if row.get("passed") is not False:
+            continue
+
+        tags = row.get("failed_tags", [])
+
+        if not tags:
+            continue
+
+        task_id = row["task_id"]
+        family = row["family"]
+        key = f"{family}:{tags[0]}"
+
+        if key not in groups:
+            groups[key] = {
+                "task_ids": set(),
+                "evidence": []
+            }
+
+        group = groups[key]
+        group["task_ids"].add(task_id)
+
+        for event in row.get("events", []):
+
+            if event.get("type") != "test_result":
+                continue
+
+            evidence = {
+                "task_id": task_id,
+                "split": "dev",
+                "event": event
+            }
+
+            if evidence not in group["evidence"]:
+                group["evidence"].append(evidence)
+
+    clusters = []
+
+    for key in sorted(groups):
+
+        group = groups[key]
+
+        if len(group["task_ids"]) < min_size:
+            continue
+
+        if len(group["evidence"]) < 2:
+            continue
+
+        evidence = sorted(
+            group["evidence"],
+            key=lambda item: (
+                item["task_id"],
+                json.dumps(
+                    item["event"],
+                    sort_keys=True,
+                    ensure_ascii=False
+                )
+            )
+        )
+
+        clusters.append(
+            Cluster(
+                key=key,
+                task_ids=sorted(group["task_ids"]),
+                evidence=evidence,
+                hypothesis="",
+                split="dev"
+            )
+        )
+
+    return clusters
