@@ -1,0 +1,7 @@
+--- a/system_prompt.md
++++ b/system_prompt.md
+@@ -7,3 +7,4 @@
+ Use Decimal and ROUND_HALF_UP for money. Normalize names with NFC and casefold.
+ Keep explicit None distinct from a missing key when combining settings.
+ Check that the repair addresses the cause in the report and preserves its other stated expectations.
++Before completing a batching function repair, check whether the requirements specify rejecting empty input or nonpositive batch sizes. Verify that these invalid inputs are handled correctly while preserving the final partial batch for valid inputs.

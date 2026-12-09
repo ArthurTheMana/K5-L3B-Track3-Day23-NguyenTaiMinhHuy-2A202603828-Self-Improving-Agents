@@ -1,3 +1,8 @@
+
+import json
+import shutil
+
+from dataclasses import asdict
 from pathlib import Path
 
 # Cho sẵn trong harness/proposals.py: schema Proposal, bộ đọc JSON nghiêm ngặt và
@@ -19,7 +24,118 @@ def build_reflection_prompt(clusters: list[dict], config_dir: Path, max_cards: i
 
     Xem docs/GUIDE.md § CP3, docs/CONTRACTS.md § Proposer.
     """
-    raise NotImplementedError("TODO T3: build_reflection_prompt")
+    # TODO T3: build_reflection_prompt
+    # Implementation
+
+    config_dir = Path(config_dir)
+
+    for cluster in clusters:
+        if cluster.get("split") != "dev":
+            raise ValueError(
+                "Only dev clusters are allowed"
+            )
+
+    limit = max(0, min(3, max_cards))
+    cards = []
+
+    allowed_event_fields = (
+        "suite",
+        "passed",
+        "attempt",
+        "failed_tags"
+    )
+
+    for cluster in clusters[:limit]:
+
+        events = []
+
+        for item in cluster.get("evidence", []):
+
+            if item.get("split") != "dev":
+                raise ValueError(
+                    "Only dev evidence is allowed"
+                )
+
+            event = item.get("event", {})
+
+            summary = {
+                field: event[field]
+                for field in allowed_event_fields
+                if field in event
+            }
+
+            events.append(summary)
+
+        cards.append({
+            "key": cluster["key"],
+            "count": len(cluster["task_ids"]),
+            "events": events
+        })
+
+    config = {}
+
+    paths = [
+        config_dir / "system_prompt.md",
+        config_dir / "memory.jsonl"
+    ]
+
+    paths.extend(
+        sorted(
+            (config_dir / "skills").glob("*.md")
+        )
+    )
+
+    for path in paths:
+
+        if path.is_symlink():
+            raise ValueError(
+                "Unsafe configuration path"
+            )
+
+        if not path.is_file():
+            continue
+
+        relative = path.relative_to(
+            config_dir
+        ).as_posix()
+
+        config[relative] = path.read_text(
+            encoding="utf-8"
+        )
+
+    payload = {
+        "split": "dev",
+        "cards": cards,
+        "config": config
+    }
+
+    return [
+        {
+            "role": "system",
+            "content": (
+                "You are an agent improvement assistant. "
+                "Analyze development failure evidence and "
+                "propose exactly one configuration change. "
+                "Return one JSON object with these fields: "
+                "change_type, target_file, content, "
+                "target_cluster, hypothesis, "
+                "predicted_delta_pp, "
+                "predicted_token_change_pct. "
+                "Allowed change types are edit_prompt, "
+                "add_skill and add_memory. "
+                "Use only the supplied development evidence "
+                "and configuration. Preserve existing behavior."
+            )
+        },
+        {
+            "role": "user",
+            "content": json.dumps(
+                payload,
+                ensure_ascii=False,
+                sort_keys=True
+            )
+        }
+    ]
 
 
 def make_candidate(proposal: Proposal, base_dir: Path, out_dir: Path) -> Path:
@@ -36,4 +152,120 @@ def make_candidate(proposal: Proposal, base_dir: Path, out_dir: Path) -> Path:
 
     Xem docs/GUIDE.md § CP3, docs/CONTRACTS.md § Proposer.
     """
-    raise NotImplementedError("TODO T3: make_candidate")
+    # TODO T3: make_candidate
+    # Implementation
+
+    base_dir = Path(base_dir)
+    out_dir = Path(out_dir)
+
+    proposal = parse_proposal(
+        json.dumps(
+            asdict(proposal),
+            ensure_ascii=False
+        )
+    )
+
+    if out_dir.exists() or out_dir.is_symlink():
+        raise ValueError(
+            "Candidate directory already exists"
+        )
+
+    source_file = base_dir / proposal.target_file
+
+    if (
+        source_file.is_symlink()
+        or not source_file.resolve().is_relative_to(
+            base_dir.resolve()
+        )
+    ):
+        raise ValueError(
+            "Unsafe proposal target"
+        )
+
+    if any(
+        path.is_symlink()
+        for path in base_dir.rglob("*")
+    ):
+        raise ValueError(
+            "Unsafe base snapshot"
+        )
+
+    if proposal.change_type == "add_skill":
+        if source_file.exists():
+            raise ValueError(
+                "Skill already exists"
+            )
+
+    before = (
+        source_file.read_text(encoding="utf-8")
+        if source_file.is_file()
+        else ""
+    )
+
+    content = proposal.content.replace(
+        "\r\n", "\n"
+    )
+
+    if proposal.change_type in {
+        "edit_prompt",
+        "add_skill"
+    }:
+
+        after = content
+
+    elif proposal.change_type == "add_memory":
+
+        separator = (
+            "\n"
+            if before and not before.endswith("\n")
+            else ""
+        )
+
+        after = (
+            before
+            + separator
+            + content.strip()
+            + "\n"
+        )
+
+    else:
+        raise ValueError(
+            "Unsupported change type"
+        )
+
+    if before == after:
+        raise ValueError(
+            "Candidate must contain a new change"
+        )
+
+    out_dir.parent.mkdir(
+        parents=True,
+        exist_ok=True
+    )
+
+    shutil.copytree(
+        base_dir,
+        out_dir
+    )
+
+    target_file = out_dir / proposal.target_file
+
+    target_file.parent.mkdir(
+        parents=True,
+        exist_ok=True
+    )
+
+    target_file.write_text(
+        after,
+        encoding="utf-8",
+        newline="\n"
+    )
+
+    write_candidate_record(
+        out_dir,
+        proposal,
+        before,
+        after
+    )
+
+    return out_dir
