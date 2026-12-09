@@ -5,7 +5,7 @@
 | Mục | Ghi nhận |
 |---|---|
 | Mode và model thực dùng | _(điền)_ |
-| Lý do chọn ngưỡng trước val | _(điền)_ |
+| Lý do chọn ngưỡng trước val | Em sử dụng các ngưỡng mặc định của lab để đánh giá ứng viên một cách nhất quán. Mức cải thiện ròng tối thiểu là 4 trên 40 tác vụ validation, tương đương 10 điểm phần trăm. Em chấp nhận tối đa 2 tác vụ bị regression, nhưng không chấp nhận regression trên protected tasks hoặc critical errors. Mức tăng token được giới hạn ở 20% để cân bằng chất lượng và chi phí. P-value và khoảng tin cậy vẫn được báo cáo, nhưng statistical significance không phải điều kiện bắt buộc. Các ngưỡng được xác định trước khi tạo ứng viên v1 và trước khi chạy validation. |
 | Có dùng ứng viên mẫu hoặc sửa tay không | _(điền)_ |
 
 ## Bảng từ bằng chứng
